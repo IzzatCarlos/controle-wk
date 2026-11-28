@@ -70,6 +70,14 @@ form.f{padding:24px;display:grid;gap:14px}form.f label{display:grid;gap:4px;font
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:8px 8px 8px 16px;border-radius:10px;display:flex;gap:12px;align-items:center;z-index:20;font-size:15px}
 .toast button{background:transparent;color:#fff;border-color:rgba(255,255,255,.5);min-height:36px}
 .tag{font-size:13px;color:var(--mute)}.note{font-size:13px;color:var(--mute);margin-top:6px}
+#imp{width:min(1100px,96vw)}#imp .f{max-height:92vh;overflow:auto}
+.isum{display:flex;gap:8px;flex-wrap:wrap}.chip{font-size:13px;padding:4px 10px;border-radius:999px;background:var(--soft);white-space:nowrap}
+.itab{width:100%;border-collapse:collapse;font-size:14px}.itab th{position:sticky;top:0;z-index:1}.itab td{padding:6px 8px;vertical-align:middle}.itab td.n{font-weight:600}
+.itab input[type=text],.itab select{min-height:38px;font-size:14px;padding:0 8px}.itab input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc)}
+.itab tr.off td{opacity:.45}.itab tr.need{background:#fff8e6}.st{font-size:12px;white-space:nowrap;border-radius:999px;padding:2px 8px}
+.st.ok{background:var(--rec-t);color:#1f7a54}.st.rule{background:var(--ope-t);color:#2a5fae}.st.new{background:#fde9c4;color:#8a5a00}.st.dup{background:#eceff3;color:var(--mute)}.st.ign{background:#eceff3;color:var(--mute)}
+.drop{border:2px dashed #c3cfe0;border-radius:14px;padding:28px;text-align:center;color:var(--mute);background:var(--soft)}.drop.over{border-color:var(--acc);background:#e8f0fc}
+.prog{height:6px;border-radius:3px;background:var(--soft);overflow:hidden}.prog i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
 @media(max-width:860px){.hero,.two{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.mnav b{min-width:7em}.search{max-width:none;margin-left:0}.row2{grid-template-columns:minmax(0,1fr)}.kpi b{font-size:18px}table{font-size:14px}
  .stack thead{display:none}.stack tr{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:8px 14px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:1px 0}.stack td.d{grid-column:1/-1;font-size:12px}.stack td.n{grid-row:2;grid-column:2}.stack td.x{grid-column:2;text-align:right}}
@@ -82,6 +90,7 @@ form.f{padding:24px;display:grid;gap:14px}form.f label{display:grid;gap:4px;font
   <div class="mnav"><button class="ico" id="prev" aria-label="Mês anterior">‹</button><b id="mlabel">—</b><button class="ico" id="next" aria-label="Próximo mês">›</button></div>
   <button id="today">Hoje</button>
   <button class="ico" id="sync" aria-label="Sincronizar" title="Sincronizar">↻</button>
+  <button id="impBtn">Importar extrato</button>
   <button class="pri" id="add">+ Lançar</button>
 </div></header>
 
@@ -144,6 +153,21 @@ form.f{padding:24px;display:grid;gap:14px}form.f label{display:grid;gap:4px;font
   <p class="hint" id="sErr" style="color:var(--imp)"></p>
   <div class="fa"><button class="pri" id="sBtn">Entrar</button></div>
 </form></dialog>
+<dialog id="imp"><div class="f">
+  <div style="display:flex;justify-content:space-between;gap:12px;align-items:center"><h2 style="margin:0">Importar extrato do banco</h2><button type="button" id="impClose">Fechar</button></div>
+  <div id="impStep1">
+    <label class="drop" id="drop" for="impFile"><b style="color:var(--ink)">Escolha o arquivo do extrato</b><br>ou arraste aqui · OFX (recomendado) ou CSV<input type="file" id="impFile" accept=".ofx,.csv,.txt,.qfx" hidden></label>
+    <p class="hint" style="margin-top:10px">No Inter: Extrato → escolha o período → Exportar → OFX. O app classifica cada linha pelo que você já lançou antes; o que for novo fica destacado pra você escolher o bloco. Nada é salvo antes de você conferir.</p>
+  </div>
+  <div id="impStep2" hidden>
+    <div class="isum" id="impSum"></div>
+    <div class="filters" style="margin:0"><label class="chk" style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mute)"><input type="checkbox" id="impShowAll"> Mostrar também os já lançados e ignorados</label></div>
+    <div style="overflow:auto;border:1px solid var(--line);border-radius:12px"><table class="itab"><thead><tr><th></th><th>Data</th><th>Nome</th><th class="n">Valor</th><th>Bloco</th><th>Descrição</th><th>Situação</th></tr></thead><tbody id="impRows"></tbody></table></div>
+    <div class="prog" id="impProg" hidden><i></i></div>
+    <p class="hint" id="impMsg"></p>
+    <div class="fa"><button type="button" id="impBack">Outro arquivo</button><span style="flex:1"></span><button type="button" class="pri" id="impSave">Salvar</button></div>
+  </div>
+</div></dialog>
 <datalist id="dlNome"></datalist><datalist id="dlDesc"></datalist>
 <div id="toastHost"></div>
 
@@ -237,7 +261,7 @@ function openForm(l){editing=l||null;$('form').reset();$('fHint').textContent=''
   dlg.showModal();(l?$('fVal'):$('fNome')).focus()}
 $('add').onclick=()=>openForm();$('fCancel').onclick=()=>dlg.close();
 $('form').addEventListener('submit',async e=>{e.preventDefault();
-  const data={tipo,data:$('fData').value,nome:$('fNome').value.trim(),valor:+$('fVal').value,bloco:tipo==='entrada'?'recebimentos':$('fBloco').value,desc:$('fDesc').value.trim(),criado:editing?.criado??Date.now()};
+  const data={tipo,data:$('fData').value,nome:$('fNome').value.trim(),valor:+$('fVal').value,bloco:tipo==='entrada'?'recebimentos':$('fBloco').value,desc:$('fDesc').value.trim(),criado:editing?.criado??Date.now(),ref:editing?.ref||''};
   dlg.close();const k=data.data.slice(0,7);await put(editing?.id||newId(),data);
   if(k!==cur){cur=k;render()}toast(editing?'Lançamento atualizado.':'Lançamento salvo.')});
 $('fDel').onclick=async()=>{const l=editing;dlg.close();await del(l.id);toast(`“${l.nome}” apagado.`,()=>put(l.id,strip(l)))};
@@ -246,6 +270,84 @@ $('prev').onclick=()=>{cur=mk(mi(cur)-1);render()};$('next').onclick=()=>{cur=mk
 document.addEventListener('keydown',e=>{if(dlg.open||/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName))return;if(e.key==='ArrowLeft')$('prev').click();if(e.key==='ArrowRight')$('next').click()});
 function toast(msg,undo){const h=$('toastHost');h.innerHTML=`<div class="toast" role="status"><span>${esc(msg)}</span>${undo?'<button id="undo">Desfazer</button>':''}</div>`;
   if(undo)$('undo').onclick=()=>{undo();h.innerHTML=''};clearTimeout(toast.t);toast.t=setTimeout(()=>h.innerHTML='',6000)}
+
+/* ---------- importação de extrato (OFX / CSV) ---------- */
+const BL_OPTS=[...SB.map(b=>[b.id,b.nome]),['ignorar','Ignorar (não é receita nem gasto)']];
+const norm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+const RULES=[
+ [/\b(CDB|APLICACAO|RESGATE|PORQUINHO|PONTOS|RENDIMENTO|INVEST)/,'ignorar',''],
+ [/\b(DARF|SIMPLES NACIONAL|RECEITA FEDERAL|\bDAS\b|INSS|FGTS|PREFEITURA|SEFAZ|GPS)/,'impostos','Imposto'],
+ [/CRISTINA SANTOS PAES/,'socia','Lucro'],
+ [/\b(POSTO|COMBUST|AUTO POSTO|SHELL|IPIRANGA|PETROBRAS)/,'operacional','Abastecimento'],
+ [/\b(CONTABIL)/,'operacional','Contabilidade'],
+ [/\b(AUTOCAR|ESCAPAMENTO|ALINHAMENTO|MECANICA|PNEU|STOKRODAS|AUTOELETRIC)/,'operacional','Manutenção Caminhonete'],
+ [/\b(LOCACAO|RENIMAQ)/,'operacional','Locação de máquinas'],
+ [/\b(TARIFA|IOF|JUROS|TAXA)/,'operacional','Tarifa bancária']];
+function decode(buf){let t=new TextDecoder('utf-8').decode(buf);if(t.includes('�'))t=new TextDecoder('windows-1252').decode(buf);return t}
+function parseNum(s){s=String(s||'').replace(/R\$|\s/g,'');if(!s)return NaN;const neg=/^\(.*\)$/.test(s)||/-/.test(s);s=s.replace(/[()\-+]/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');const v=parseFloat(s);return neg?-v:v}
+function parseDate(s){s=String(s||'').trim();let m=s.match(/^(\d{4})(\d{2})(\d{2})/);if(m)return`${m[1]}-${m[2]}-${m[3]}`;m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);if(m){const y=m[3].length===2?'20'+m[3]:m[3];return`${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`}m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[0]:''}
+function parseOFX(t){return t.split(/<STMTTRN>/i).slice(1).map(b=>{const g=k=>{const m=b.match(new RegExp('<'+k+'>([^<\\r\\n]*)','i'));return m?m[1].trim():''};
+  return{data:parseDate(g('DTPOSTED')),valor:parseNum(g('TRNAMT').replace('.',',').replace(/,(?=.*,)/g,'')),memo:[g('NAME'),g('MEMO')].filter(Boolean).join(' - '),ref:g('FITID')}}).filter(r=>r.data&&!isNaN(r.valor)&&r.valor)}
+function splitCSV(line,d){const out=[];let cur='',q=false;for(let i=0;i<line.length;i++){const c=line[i];if(c==='"'){if(q&&line[i+1]==='"'){cur+='"';i++}else q=!q}else if(c===d&&!q){out.push(cur);cur=''}else cur+=c}out.push(cur);return out.map(x=>x.trim())}
+function parseCSV(t){const lines=t.split(/\r?\n/).filter(l=>l.trim());let hi=-1,d=';';
+  for(let i=0;i<Math.min(lines.length,40);i++){const n=norm(lines[i]);if(n.includes('DATA')&&n.includes('VALOR')){hi=i;d=(lines[i].split(';').length>=lines[i].split(',').length)?';':',';break}}
+  if(hi<0)throw new Error('Não achei a linha de cabeçalho (com "Data" e "Valor") no CSV.');
+  const H=splitCSV(lines[hi],d).map(norm);const iD=H.findIndex(h=>h.startsWith('DATA'));let iV=H.findIndex(h=>h==='VALOR');if(iV<0)iV=H.findIndex(h=>h.includes('VALOR')&&!h.includes('SALDO'));
+  const iT=H.map((h,i)=>/HISTORICO|DESCRICAO|LANCAMENTO|NOME|DETALHE|FAVORECIDO/.test(h)&&i!==iD&&i!==iV?i:-1).filter(i=>i>=0);
+  return lines.slice(hi+1).map(l=>{const c=splitCSV(l,d);return{data:parseDate(c[iD]),valor:parseNum(c[iV]),memo:iT.map(i=>c[i]).filter(Boolean).join(' - '),ref:''}}).filter(r=>r.data&&!isNaN(r.valor)&&r.valor)}
+function cleanName(memo){let parts=memo.split(/\s+-\s+/).map(s=>s.trim()).filter(Boolean);let n=parts.length>1?parts[parts.length-1]:memo;
+  n=n.replace(/^(cp|cpf|cnpj)\s*:?\s*[\d./-]+\s*-?\s*/i,'').replace(/^(pix (enviado|recebido)|compra no d[eé]bito|pagamento( de)?( boleto)?|ted|doc|transfer[eê]ncia)\s*:?\s*/i,'').trim();return n||memo}
+function descFromMemo(memo){const m=norm(memo);if(m.includes('PIX ENVIADO'))return'Pix enviado';if(m.includes('PIX RECEBIDO'))return'Pix recebido';if(m.includes('COMPRA NO DEBITO')||m.includes('DEBITO'))return'Compra no débito';if(m.includes('BOLETO'))return'Pagamento de boleto';return''}
+function learned(){const g=new Map();[...L].sort((a,b)=>(a.criado||0)-(b.criado||0)).forEach(l=>{const k=norm(l.nome);if(k.length<3)return;const o=g.get(k)||{n:{},b:{},d:{},tipo:l.tipo};o.n[l.nome]=(o.n[l.nome]||0)+1;o.b[l.bloco]=(o.b[l.bloco]||0)+1;if(l.desc)o.d[l.desc]=(o.d[l.desc]||0)+1;o.tipo=l.tipo;g.set(k,o)});
+  const top=o=>Object.entries(o).sort((a,b)=>b[1]-a[1])[0]?.[0]||'';const map=new Map();g.forEach((o,k)=>map.set(k,{nome:top(o.n),bloco:top(o.b),desc:top(o.d),tipo:o.tipo}));
+  (META.ignorar||[]).forEach(k=>map.set(k,{bloco:'ignorar',nome:k,desc:''}));return map}
+function classify(r,map,keys){const nm=norm(r.memo),cn=cleanName(r.memo);let hit=map.get(norm(cn));if(!hit){const k=keys.find(k=>nm.includes(k));if(k)hit=map.get(k)}
+  const tipo=r.valor>0?'entrada':'saida',valor=Math.round(Math.abs(r.valor)*100)/100;
+  const base={data:r.data,valor,tipo,ref:r.ref,memo:r.memo};
+  if(hit&&hit.bloco==='ignorar')return{...base,nome:cn,bloco:'ignorar',desc:'',st:'ign'};
+  if(hit&&(hit.tipo===tipo||!hit.tipo))return{...base,nome:hit.nome||cn,bloco:tipo==='entrada'?'recebimentos':hit.bloco,desc:hit.desc||descFromMemo(r.memo),st:'ok'};
+  for(const [re,bl,ds] of RULES)if(re.test(nm)){if(bl==='ignorar')return{...base,nome:cn,bloco:'ignorar',desc:'',st:'ign'};return{...base,nome:cn,bloco:tipo==='entrada'?'recebimentos':bl,desc:ds||descFromMemo(r.memo),st:'rule'}}
+  return{...base,nome:cn,bloco:tipo==='entrada'?'recebimentos':'',desc:descFromMemo(r.memo),st:'new'}}
+let IR=[];const imp=$('imp');
+function isDup(r){if(r.ref&&L.some(l=>l.ref&&l.ref===r.ref))return true;return L.some(l=>l.data===r.data&&Math.abs(l.valor-r.valor)<0.005&&l.tipo===r.tipo)}
+async function readFile(f){try{const t=decode(await f.arrayBuffer());const raw=/<OFX>|<STMTTRN>/i.test(t)?parseOFX(t):parseCSV(t);
+  if(!raw.length)throw new Error('Nenhuma movimentação encontrada no arquivo.');
+  const map=learned(),keys=[...map.keys()].filter(k=>k.length>=4).sort((a,b)=>b.length-a.length);
+  IR=raw.map(r=>{const c=classify(r,map,keys);if(isDup(c))c.st='dup';c.on=c.st!=='dup'&&c.bloco!=='ignorar';return c}).sort((a,b)=>a.data.localeCompare(b.data));
+  $('impStep1').hidden=true;$('impStep2').hidden=false;$('impMsg').textContent='';renderImp()}
+  catch(e){toast(e.message||'Não consegui ler esse arquivo.')}}
+function renderImp(){const all=$('impShowAll').checked;const c={ok:0,rule:0,new:0,dup:0,ign:0};IR.forEach(r=>c[r.st]++);
+  const sel=IR.filter(r=>r.on);const E=sum(sel.filter(r=>r.tipo==='entrada')),S=sum(sel.filter(r=>r.tipo!=='entrada'));
+  const months=[...new Set(IR.map(r=>r.data.slice(0,7)))].map(k=>MES[mi(k)%12]+'/'+k.slice(2,4)).join(', ');
+  $('impSum').innerHTML=`<span class="chip">${IR.length} movimentações · ${esc(months)}</span><span class="chip st ok">${c.ok} reconhecidas</span><span class="chip st rule">${c.rule} por regra</span><span class="chip st new">${c.new} novas</span><span class="chip st dup">${c.dup} já lançadas</span><span class="chip st ign">${c.ign} ignoradas</span><span class="chip">Vai salvar: ${sel.length} · entradas ${brl(E)} · saídas ${brl(S)}</span>`;
+  const opts=r=>(r.tipo==='entrada'?[['recebimentos','Recebimentos'],['ignorar','Ignorar']]:[['','— escolha —'],...BL_OPTS]).map(([v,t])=>`<option value="${v}" ${r.bloco===v?'selected':''}>${esc(t)}</option>`).join('');
+  const lbl={ok:'reconhecido',rule:'regra',new:'novo · escolha o bloco',dup:'já lançado',ign:'ignorado'};
+  $('impRows').innerHTML=IR.map((r,i)=>(!all&&(r.st==='dup'||(r.st==='ign'&&!r.on)))?'':`<tr class="${r.on?'':'off'} ${r.on&&!r.bloco?'need':''}" data-i="${i}">
+   <td><input type="checkbox" data-k="on" ${r.on?'checked':''} aria-label="Incluir"></td><td class="d">${fmtD(r.data)}</td>
+   <td><input type="text" data-k="nome" value="${esc(r.nome)}" title="${esc(r.memo)}"></td>
+   <td class="n" style="color:${r.tipo==='entrada'?'var(--rec)':'var(--imp)'}">${r.tipo==='entrada'?'+':'−'}${brl(r.valor)}</td>
+   <td><select data-k="bloco">${opts(r)}</select></td><td><input type="text" data-k="desc" value="${esc(r.desc)}" list="dlDesc"></td>
+   <td><span class="st ${r.st}">${lbl[r.st]}</span></td></tr>`).join('')||'<tr><td colspan="7" class="empty">Tudo deste arquivo já está lançado.</td></tr>';
+  $('impSave').textContent=sel.length?`Salvar ${sel.length} lançamento${sel.length>1?'s':''}`:'Nada para salvar';$('impSave').disabled=!sel.length}
+$('impRows').addEventListener('change',e=>{const tr=e.target.closest('tr[data-i]');if(!tr)return;const r=IR[+tr.dataset.i],k=e.target.dataset.k;
+  if(k==='on')r.on=e.target.checked;else if(k==='bloco'){r.bloco=e.target.value;if(r.bloco==='ignorar')r.on=false;else if(r.bloco){r.on=true;if(r.st==='new'||r.st==='ign')r.st='rule'}}else r[k]=e.target.value;
+  if(k==='nome'&&r.st==='new'){const hit=learned().get(norm(r.nome));if(hit&&hit.bloco){r.bloco=r.tipo==='entrada'?'recebimentos':hit.bloco;r.desc=r.desc||hit.desc||'';r.st='ok';r.on=hit.bloco!=='ignorar'}}
+  renderImp()});
+$('impShowAll').onchange=renderImp;
+$('impSave').onclick=async()=>{const sel=IR.filter(r=>r.on);const miss=sel.filter(r=>!r.bloco);if(miss.length){$('impMsg').textContent=`Escolha o bloco das ${miss.length} linha(s) destacadas em amarelo, ou desmarque-as.`;return}
+  const base=Date.now();const items=sel.map((r,i)=>({id:newId()+i,data:{tipo:r.tipo,data:r.data,nome:r.nome.trim(),valor:r.valor,bloco:r.bloco,desc:r.desc.trim(),criado:base+i,ref:r.ref||''}}));
+  const ign=[...new Set(IR.filter(r=>r.bloco==='ignorar'&&r.st!=='dup').map(r=>norm(r.nome)).filter(Boolean))];
+  $('impSave').disabled=true;$('impProg').hidden=false;const bar=$('impProg').firstElementChild;$('impMsg').textContent='Salvando na planilha…';
+  try{await queue.catch(()=>{});try{for(let i=0;i<items.length;i+=40){await api('putMany',{col:'lancamentos',items:items.slice(i,i+40)});bar.style.width=Math.min(100,(i+40)/items.length*100)+'%'}}
+    catch(e){if(e.code!=='acao_desconhecida')throw e;for(let i=0;i<items.length;i++){await api('put',{col:'lancamentos',id:items[i].id,data:items[i].data});bar.style.width=((i+1)/items.length*100)+'%'}}
+    const newIgn=ign.filter(k=>!(META.ignorar||[]).includes(k));if(newIgn.length){META={...META,ignorar:[...(META.ignorar||[]),...newIgn]};await api('meta',{data:META})}
+    imp.close();const ks=items.map(x=>x.data.data.slice(0,7)).sort();if(ks.length)cur=ks.at(-1);await load();toast(`${items.length} lançamentos importados.`)}
+  catch(e){handleErr(e,'salvar a importação');$('impSave').disabled=false}finally{$('impProg').hidden=true;bar.style.width='0'}};
+function openImp(){IR=[];$('impFile').value='';$('impStep1').hidden=false;$('impStep2').hidden=true;$('impShowAll').checked=false;imp.showModal()}
+$('impBtn').onclick=openImp;$('impClose').onclick=()=>imp.close();$('impBack').onclick=openImp;
+$('impFile').onchange=e=>{const f=e.target.files[0];if(f)readFile(f)};
+const drop=$('drop');['dragover','dragenter'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,()=>drop.classList.remove('over')));
+drop.addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)readFile(f)});
 
 /* ---------- storage: Google Apps Script ---------- */
 const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
@@ -264,7 +366,7 @@ function enqueue(fn,what){queue=queue.then(fn).catch(e=>{handleErr(e,what);retur
 async function load(){if(!API||!KEY){openSetup();return}
   setStatus('Sincronizando com a planilha…');await queue.catch(()=>{});
   try{const j=await api('all');
-    L=(j.lancamentos||[]).map(l=>({...l,valor:num(l.valor),criado:num(l.criado),tipo:l.tipo==='entrada'?'entrada':'saida',bloco:l.tipo==='entrada'?'recebimentos':(BM[l.bloco]?l.bloco:'operacional'),nome:l.nome||'',desc:l.desc||''}));
+    L=(j.lancamentos||[]).map(l=>({...l,valor:num(l.valor),criado:num(l.criado),tipo:l.tipo==='entrada'?'entrada':'saida',bloco:l.tipo==='entrada'?'recebimentos':(BM[l.bloco]?l.bloco:'operacional'),nome:l.nome||'',desc:l.desc||'',ref:l.ref||''}));
     META=j.meta||{};lastLoad=Date.now();
     if(first){first=false;if(!ofM(cur).length&&L.length){cur=L.map(l=>l.data.slice(0,7)).sort().at(-1)}}
     render();setStatus('Atualizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+' · salvo na planilha do Google')}
